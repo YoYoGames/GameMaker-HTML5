@@ -1,0 +1,40 @@
+name: No AI co-authors
+
+# Asks for the required `no ai co-authors` check of every PR, from forks and drafts too: a required check that never
+# reports blocks the PR. The check runs elsewhere and posts as gm-no-ai-co-authors[bot]. This job only starts it: it
+# checks nothing out and runs no code from the PR. Editing the title or description reruns it.
+
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened]
+
+permissions: {}
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # the key's environment, but not a deployment on the PR
+    environment:
+      name: auto-review-dispatch
+      deployment: false
+    steps:
+      - name: Get a dispatch token
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.DISPATCH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DISPATCH_APP_KEY }}
+          owner: YoYoGames
+          repositories: auto-review-relay
+          permission-actions: write
+
+      - name: Start the check
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh workflow run no-ai-co-authors.yml -R YoYoGames/auto-review-relay --ref no-ai-co-authors-v1 \
+            -f repository="$REPO" -f pr="$PR" -f head-sha="$HEAD_SHA"
