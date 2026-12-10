@@ -842,12 +842,15 @@ yySprite.prototype.GetScaledBoundingBox = function(_xscale, _yscale)
 			scaledBB.bottom = yymin(scaledBB.bottom, scaledSpriteHeight);
 		}
 
-		// Offset by scaled origin
-		scaledBB.left -= this.xOrigin * abs_xscale;
-		scaledBB.right -= this.xOrigin * abs_xscale;
+		// Offset by scaled origin (mapped through the slices in the same way as drawing)
+		var scaledXOrigin = this.nineslicedata.GetScaledOriginX(this.xOrigin, this.width, this.width * abs_xscale);
+		var scaledYOrigin = this.nineslicedata.GetScaledOriginY(this.yOrigin, this.height, this.height * abs_yscale);
 
-		scaledBB.top -= this.yOrigin * abs_yscale;
-		scaledBB.bottom -= this.yOrigin * abs_yscale;		
+		scaledBB.left -= scaledXOrigin;
+		scaledBB.right -= scaledXOrigin;
+
+		scaledBB.top -= scaledYOrigin;
+		scaledBB.bottom -= scaledYOrigin;		
 	} else // ->
 	// @endif nineslice
 	{
@@ -1981,6 +1984,30 @@ yySprite.prototype.Sprite_DrawSimplePos = function (_sub_image, _x1, _y1, _x2, _
 
 
 
+// The sprite origin to use when sampling the collision mask at the given scale. ColMaskSet works in units of the sprite scale, so a
+// nine-slice that maps its origin through the slices (legacy nine-slice origin option off) gives the drawn-space origin converted back by the scale.
+// Otherwise it is just the origin. Port of CSprite::GetColMaskOrigin in the C++ runner.
+yySprite.prototype.GetColMaskOrigin = function (_scaleX, _scaleY)
+{
+    var out = { x: this.xOrigin, y: this.yOrigin };
+
+    // @if feature("nineslice")
+    if ((this.nineslicedata != null) && this.nineslicedata.GetEnabled() && !g_Legacy_NineSlice_Origin)
+    {
+        var absScaleX = Math.abs(_scaleX);
+        var absScaleY = Math.abs(_scaleY);
+
+        if ((absScaleX > 0.0) && (absScaleY > 0.0))
+        {
+            out.x = this.nineslicedata.GetScaledOriginX(this.xOrigin, this.width, this.width * absScaleX) / absScaleX;
+            out.y = this.nineslicedata.GetScaledOriginY(this.yOrigin, this.height, this.height * absScaleY) / absScaleY;
+        }
+    }
+    // @endif nineslice
+
+    return out;
+};
+
 yySprite.prototype.ColMaskSet=function(u,v,pMaskBase, _scaleX, _scaleY, _floorInput)
 {
 
@@ -2591,6 +2618,7 @@ yySprite.prototype.PreciseCollisionTilemap = function (img1, bb1, _x1, _y1, scal
 
 	var orig_scale1x = scale1x;
 	var orig_scale1y = scale1y;
+	var origin1 = this.GetColMaskOrigin(orig_scale1x, orig_scale1y);
 
 	scale1x = 1.0 / scale1x;
 	scale1y = 1.0 / scale1y;
@@ -2618,7 +2646,7 @@ yySprite.prototype.PreciseCollisionTilemap = function (img1, bb1, _x1, _y1, scal
 
 		var du1 = scale1x;
 		var du2 = tuscalex;
-		var u1 = ((l - _x1) * scale1x + this.GetXOrigin());
+		var u1 = ((l - _x1) * scale1x + origin1.x);
 		
 		for (var i = l; i < r; i += 1.0, u1 += du1)
 		{
@@ -2633,7 +2661,7 @@ yySprite.prototype.PreciseCollisionTilemap = function (img1, bb1, _x1, _y1, scal
 			{
 				if (maskdata != null)
 				{
-					var v1 = ((j - _y1) * scale1y + this.GetYOrigin());
+					var v1 = ((j - _y1) * scale1y + origin1.y);
 
 					if ((v1 < topedge) || (v1 >= bottomedge)) continue;
 					if (!this.ColMaskSet(u1, v1, maskdata, orig_scale1x, orig_scale1y))
@@ -2676,9 +2704,9 @@ yySprite.prototype.PreciseCollisionTilemap = function (img1, bb1, _x1, _y1, scal
 			for (var j = t; j < b; j += 1.0, v2 += tvscaley, u2 += tuscaley)
 			{
 
-				u1 = ((cc1 * (i - _x1) + ss1 * (j - _y1)) * scale1x + this.GetXOrigin());
+				u1 = ((cc1 * (i - _x1) + ss1 * (j - _y1)) * scale1x + origin1.x);
 				if ((u1 < leftedge) || (u1 >= rightedge)) continue;
-				v1 = ((cc1 * (j - _y1) - ss1 * (i - _x1)) * scale1y + this.GetYOrigin());
+				v1 = ((cc1 * (j - _y1) - ss1 * (i - _x1)) * scale1y + origin1.y);
 				
 
 				if ((v1 < topedge) || (v1 >= bottomedge)) continue;
@@ -2733,18 +2761,19 @@ yySprite.prototype.PreciseCollisionPoint = function (_img1, _bb1, _x1, _y1, _sca
     
 	_x1 -= 0.5; //offset as native runner
 	_y1 -= 0.5;
+	var colOrigin = this.GetColMaskOrigin(_scalex, _scaley);
 
 	if (Math.abs(_angle) < 0.0001)
 	{
-		xx = (_x - _x1) / _scalex + this.xOrigin;
-		yy = (_y - _y1) / _scaley + this.yOrigin;
+		xx = (_x - _x1) / _scalex + colOrigin.x;
+		yy = (_y - _y1) / _scaley + colOrigin.y;
 	}
 	else
 	{
 		var ss = Math.sin(-_angle * Math.PI / 180.0);
 		var cc = Math.cos(-_angle * Math.PI / 180.0);
-		xx = (cc * (_x - _x1) + ss * (_y - _y1)) / _scalex + this.xOrigin;
-		yy = (cc * (_y - _y1) - ss * (_x - _x1)) / _scaley + this.yOrigin;
+		xx = (cc * (_x - _x1) + ss * (_y - _y1)) / _scalex + colOrigin.x;
+		yy = (cc * (_y - _y1) - ss * (_x - _x1)) / _scaley + colOrigin.y;
 	}
 
 	return this.ColMaskSet(xx,  yy,this.colmask[_img1], _scalex, _scaley, true);
@@ -2786,6 +2815,7 @@ yySprite.prototype.PreciseCollisionRectangle = function (_img1, _bb1, _x1, _y1, 
 
 	_x1 -= 0.5;  //offset as native runner
 	_y1 -= 0.5;
+	var colOrigin = this.GetColMaskOrigin(_scalex, _scaley);
 
 	if ((_scalex == 1) && (_scaley == 1) && (Math.abs(_angle) < 0.0001))
 	{
@@ -2794,8 +2824,8 @@ yySprite.prototype.PreciseCollisionRectangle = function (_img1, _bb1, _x1, _y1, 
 		{
 			for (var j = t; j <= b; j++)
 			{
-				var xx = i - _x1 + this.xOrigin;
-				var yy = j - _y1 + this.yOrigin;
+				var xx = i - _x1 + colOrigin.x;
+				var yy = j - _y1 + colOrigin.y;
 				if ((xx < 0) || (xx >= this.width)) continue;
 				if ((yy < 0) || (yy >= this.height)) continue;
 				if(this.ColMaskSet(xx,  yy,this.colmask[_img1], 1.0, 1.0))
@@ -2815,8 +2845,8 @@ yySprite.prototype.PreciseCollisionRectangle = function (_img1, _bb1, _x1, _y1, 
 		{
 			for (var j = t; j <= b; j++)
 			{
-				var xx = (cc * (i - _x1) + ss * (j - _y1)) * onescalex + this.xOrigin;
-				var yy = (cc * (j - _y1) - ss * (i - _x1)) * onescaley + this.yOrigin;
+				var xx = (cc * (i - _x1) + ss * (j - _y1)) * onescalex + colOrigin.x;
+				var yy = (cc * (j - _y1) - ss * (i - _x1)) * onescaley + colOrigin.y;
 				if ((xx < 0) || (xx >= this.width)) continue;
 				if ((yy < 0) || (yy >= this.height)) continue;
 				if(this.ColMaskSet(xx,  yy,this.colmask[_img1], _scalex, _scaley, true))
@@ -2868,6 +2898,7 @@ yySprite.prototype.PreciseCollisionEllipse = function (_img1, _bb1, _x1, _y1, _s
 	var my = ((_rr.bottom + _rr.top) / 2);
 	var ww = 1.0 / ((_rr.right - _rr.left) / 2);
 	var hh = 1.0 / ((_rr.bottom - _rr.top) / 2);
+	var colOrigin = this.GetColMaskOrigin(_scalex, _scaley);
 
 
     var tmp;
@@ -2878,7 +2909,7 @@ yySprite.prototype.PreciseCollisionEllipse = function (_img1, _bb1, _x1, _y1, _s
 		{
 			tmp = (i - mx) * ww;
 			var sqrxx = tmp*tmp;//Sqr((i - mx) * ww);
-			var xx = i - _x1 + this.xOrigin;
+			var xx = i - _x1 + colOrigin.x;
 			if ((xx < 0) || (xx >= this.width)) continue;
 
 			for (j = t; j <= b; j++)
@@ -2887,7 +2918,7 @@ yySprite.prototype.PreciseCollisionEllipse = function (_img1, _bb1, _x1, _y1, _s
 				//if (sqrxx + Sqr((j - my) * hh) > 1) continue;   // outside ellipse
 				if (sqrxx + (tmp*tmp) > 1) continue;   // outside ellipse
 
-				var yy = j - _y1 + this.yOrigin;
+				var yy = j - _y1 + colOrigin.y;
 				if ((yy < 0) || (yy >= this.height)) continue;
 
 				if(this.ColMaskSet(xx,  yy,this.colmask[_img1], 1.0, 1.0))
@@ -2919,10 +2950,10 @@ yySprite.prototype.PreciseCollisionEllipse = function (_img1, _bb1, _x1, _y1, _s
 				if ((sq1 + (jmy * jmy)) > 1) continue;   // outside ellipse
 
 				var j_y1 = j - _y1;
-				var xx = ((cc_i_x1 + ss * j_y1) * onescalex) + this.xOrigin;
+				var xx = ((cc_i_x1 + ss * j_y1) * onescalex) + colOrigin.x;
 				if ((xx < 0) || (xx >= this.width)) continue;
 
-				var yy = ((cc * j_y1 - ss_i_x1) * onescaley) + this.yOrigin;
+				var yy = ((cc * j_y1 - ss_i_x1) * onescaley) + colOrigin.y;
 				if ((yy < 0) || (yy >= this.height)) continue;
 
 
@@ -2978,6 +3009,9 @@ yySprite.prototype.PreciseCollision = function (_img1, _bb1, _x1, _y1, _scale1x,
 	var orig_scale1y = _scale1y; 
 	var orig_scale2x = _scale2x; 
 	var orig_scale2y = _scale2y; 
+
+	var origin1 = this.GetColMaskOrigin(orig_scale1x, orig_scale1y);
+	var origin2 = _pSpr.GetColMaskOrigin(orig_scale2x, orig_scale2y);
 
 	_scale1x = 1.0 / _scale1x;
 	_scale1y = 1.0 / _scale1y;
@@ -3066,8 +3100,8 @@ yySprite.prototype.PreciseCollision = function (_img1, _bb1, _x1, _y1, _scale1x,
 
 	    var du1 = _scale1x;
 	    var du2 = _scale2x;
-	    var u1 = ((l- _x1) * _scale1x + this.xOrigin);
-	    var u2 = ((l - _x2) * _scale2x + spr.xOrigin);
+	    var u1 = ((l- _x1) * _scale1x + origin1.x);
+	    var u2 = ((l - _x2) * _scale2x + origin2.x);
 	    for (var i = l ; i < r; i += 1.0, u1 += du1, u2 += du2)
 	    {
 			
@@ -3085,7 +3119,7 @@ yySprite.prototype.PreciseCollision = function (_img1, _bb1, _x1, _y1, _scale1x,
 	            if (this.colcheck === yySprite_CollisionType.PRECISE)
 	            {
 
-	                var v1 = ((j - _y1) * _scale1y + this.yOrigin);
+	                var v1 = ((j - _y1) * _scale1y + origin1.y);
 
 	                if ((v1 < topedge) || (v1 >= bottomedge)) continue;
 
@@ -3097,7 +3131,7 @@ yySprite.prototype.PreciseCollision = function (_img1, _bb1, _x1, _y1, _scale1x,
 				
 	            if (spr.colcheck === yySprite_CollisionType.PRECISE)
 	            {
-	                var v2 = ((j - _y2) * _scale2y + spr.yOrigin);
+	                var v2 = ((j - _y2) * _scale2y + origin2.y);
 
 
 	                if ((v2 < stopedge) || (v2 >= sbottomedge)) continue;
@@ -3131,13 +3165,13 @@ yySprite.prototype.PreciseCollision = function (_img1, _bb1, _x1, _y1, _scale1x,
 	    {
 	        if (!hasrot1)
 	        {
-	            u1 = ((i - _x1) * _scale1x + this.xOrigin);
+	            u1 = ((i - _x1) * _scale1x + origin1.x);
 	            if ((u1 < leftedge) || (u1 >= rightedge)) continue;
 	        }
 
 	        if (!hasrot2)
 	        {
-	            u2 = ((i - _x2) * _scale2x + spr.xOrigin);
+	            u2 = ((i - _x2) * _scale2x + origin2.x);
 	            if ((u2 < sleftedge) || (u2 >= srightedge)) continue;
 	        }
 
@@ -3145,13 +3179,13 @@ yySprite.prototype.PreciseCollision = function (_img1, _bb1, _x1, _y1, _scale1x,
 	        {
 	            if (hasrot1)
 	            {
-	                u1 = ((cc1 * (i - _x1) + ss1 * (j - _y1)) * _scale1x + this.xOrigin);
+	                u1 = ((cc1 * (i - _x1) + ss1 * (j - _y1)) * _scale1x + origin1.x);
 	                if ((u1 < leftedge) || (u1 >= rightedge)) continue;
-	                v1 = ((cc1 * (j - _y1) - ss1 * (i - _x1)) * _scale1y + this.yOrigin);
+	                v1 = ((cc1 * (j - _y1) - ss1 * (i - _x1)) * _scale1y + origin1.y);
 	            }
 	            else
 	            {
-	                v1 = ((j - _y1) * _scale1y + this.yOrigin);
+	                v1 = ((j - _y1) * _scale1y + origin1.y);
 	            }
 
 	            if ((v1 < topedge) || (v1 >= bottomedge)) continue;
@@ -3166,13 +3200,13 @@ yySprite.prototype.PreciseCollision = function (_img1, _bb1, _x1, _y1, _scale1x,
 
 	            if (hasrot2)
 	            {
-	                u2 = ((cc2 * (i - _x2) + ss2 * (j - _y2)) * _scale2x + spr.xOrigin);
+	                u2 = ((cc2 * (i - _x2) + ss2 * (j - _y2)) * _scale2x + origin2.x);
 	                if ((u2 < sleftedge) || (u2 >= srightedge)) continue;
-	                v2 = ((cc2 * (j - _y2) - ss2 * (i - _x2)) * _scale2y + spr.yOrigin);
+	                v2 = ((cc2 * (j - _y2) - ss2 * (i - _x2)) * _scale2y + origin2.y);
 	            }
 	            else
 	            {
-	                v2 = ((j - _y2) * _scale2y + spr.yOrigin);
+	                v2 = ((j - _y2) * _scale2y + origin2.y);
 	            }
 
 				
@@ -3212,6 +3246,9 @@ yySprite.prototype.OrigPreciseCollision = function (_img1, _bb1, _x1, _y1, _scal
 	var orig_scale2x = _scale2x; 
 	var orig_scale2y = _scale2y; 
 
+	var origin1 = this.GetColMaskOrigin(orig_scale1x, orig_scale1y);
+	var origin2 = _pSpr.GetColMaskOrigin(orig_scale2x, orig_scale2y);
+
     _scale1x = 1.0 / _scale1x;
     _scale1y = 1.0 / _scale1y;
     _scale2x = 1.0 / _scale2x;
@@ -3227,16 +3264,16 @@ yySprite.prototype.OrigPreciseCollision = function (_img1, _bb1, _x1, _y1, _scal
     if ((_scale1x == 1) && (_scale2x == 1) && (_scale1y == 1) && (_scale2y == 1) && (_angle1 == 0) && (_angle2 == 0)) {
         for (var i = l; i <= r; i++) {
             for (var j = t; j <= b; j++) {
-                var xx = i - _x1 + this.xOrigin;
-                var yy = j - _y1 + this.yOrigin;
+                var xx = i - _x1 + origin1.x;
+                var yy = j - _y1 + origin1.y;
                 if ((xx < 0) || (xx >= this.width)) continue;
                 if ((yy < 0) || (yy >= this.height)) continue;
                 if (this.maskcreated) {
 					if(!this.ColMaskSet(xx,  yy,this.colmask[_img1], 1.0, 1.0))
 						continue;
                 }
-                xx = i - _x2 + _pSpr.xOrigin;
-                yy = j - _y2 + _pSpr.yOrigin;
+                xx = i - _x2 + origin2.x;
+                yy = j - _y2 + origin2.y;
                 if ((xx < 0) || (xx >= _pSpr.width)) continue;
                 if ((yy < 0) || (yy >= _pSpr.height)) continue;
                 if (_pSpr.maskcreated) {
@@ -3252,8 +3289,8 @@ yySprite.prototype.OrigPreciseCollision = function (_img1, _bb1, _x1, _y1, _scal
     else if ((_angle1 == 0) && (_angle2 == 0)) {
         for (var i = l; i <= r; i++) {
             for (var j = t; j <= b; j++) {
-                var xx = ((i - _x1) * _scale1x + this.xOrigin);
-                var yy = ((j - _y1) * _scale1y + this.yOrigin);
+                var xx = ((i - _x1) * _scale1x + origin1.x);
+                var yy = ((j - _y1) * _scale1y + origin1.y);
                 if ((xx < 0) || (xx >= this.width)) continue;
                 if ((yy < 0) || (yy >= this.height)) continue;
                 if (this.maskcreated) {
@@ -3261,8 +3298,8 @@ yySprite.prototype.OrigPreciseCollision = function (_img1, _bb1, _x1, _y1, _scal
 					if(!this.ColMaskSet(xx,  yy,this.colmask[_img1], orig_scale1x, orig_scale1y, true))
 						continue;
                 }
-                xx = ((i - _x2) * _scale2x + _pSpr.xOrigin);
-                yy = ((j - _y2) * _scale2y + _pSpr.yOrigin);
+                xx = ((i - _x2) * _scale2x + origin2.x);
+                yy = ((j - _y2) * _scale2y + origin2.y);
                 if ((xx < 0) || (xx >= _pSpr.width)) continue;
                 if ((yy < 0) || (yy >= _pSpr.height)) continue;
                 if (_pSpr.maskcreated) {
@@ -3284,8 +3321,8 @@ yySprite.prototype.OrigPreciseCollision = function (_img1, _bb1, _x1, _y1, _scal
 
         for (var i = l; i <= r; i++) {
             for (var j = t; j <= b; j++) {
-                var xx = ((cc1 * (i - _x1) + ss1 * (j - _y1)) * _scale1x + this.xOrigin);
-                var yy = ((cc1 * (j - _y1) - ss1 * (i - _x1)) * _scale1y + this.yOrigin);
+                var xx = ((cc1 * (i - _x1) + ss1 * (j - _y1)) * _scale1x + origin1.x);
+                var yy = ((cc1 * (j - _y1) - ss1 * (i - _x1)) * _scale1y + origin1.y);
                 if ((xx < 0) || (xx >= this.width)) continue;
                 if ((yy < 0) || (yy >= this.height)) continue;
 
@@ -3294,8 +3331,8 @@ yySprite.prototype.OrigPreciseCollision = function (_img1, _bb1, _x1, _y1, _scal
 						continue;
                 }
 
-                xx = ((cc2 * (i - _x2) + ss2 * (j - _y2)) * _scale2x + _pSpr.xOrigin);
-                yy = ((cc2 * (j - _y2) - ss2 * (i - _x2)) * _scale2y + _pSpr.yOrigin);
+                xx = ((cc2 * (i - _x2) + ss2 * (j - _y2)) * _scale2x + origin2.x);
+                yy = ((cc2 * (j - _y2) - ss2 * (i - _x2)) * _scale2y + origin2.y);
                 if ((xx < 0) || (xx >= _pSpr.width)) continue;
                 if ((yy < 0) || (yy >= _pSpr.height)) continue;
 
@@ -3364,6 +3401,7 @@ yySprite.prototype.PreciseCollisionLine = function (_img1, _bb1, _x1, _y1, _scal
 
 	var ss = Math.sin(-_angle * Math.PI / 180.0);
 	var cc = Math.cos(-_angle * Math.PI / 180.0);
+	var colOrigin = this.GetColMaskOrigin(_scalex, _scaley);
 
 	_x1 -= 0.5; //offset as native runner
 	_y1 -= 0.5;
@@ -3388,8 +3426,8 @@ yySprite.prototype.PreciseCollisionLine = function (_img1, _bb1, _x1, _y1, _scal
 
 		for (var i = yymax(_bb1.left, _xl); i <= yymin(_bb1.right, _xr); i++)
 		{
-			var xx = (cc * (i - _x1) + ss * (_yl + (i - _xl) * dd - _y1)) / _scalex + this.xOrigin;
-			var yy = (cc * (_yl + (i - _xl) * dd - _y1) - ss * (i - _x1)) / _scaley + this.yOrigin;
+			var xx = (cc * (i - _x1) + ss * (_yl + (i - _xl) * dd - _y1)) / _scalex + colOrigin.x;
+			var yy = (cc * (_yl + (i - _xl) * dd - _y1) - ss * (i - _x1)) / _scaley + colOrigin.y;
 
 
 			if(this.ColMaskSet(xx,  yy,this.colmask[_img1], _scalex, _scaley, true))
@@ -3414,8 +3452,8 @@ yySprite.prototype.PreciseCollisionLine = function (_img1, _bb1, _x1, _y1, _scal
 		// now check the relevant pixels
 		for (var i = yymax(_bb1.top, _yl); i <= yymin(_bb1.bottom, _yr); i++)
 		{
-			var xx = (cc * (_xl + (i - _yl) * dd - _x1) + ss * (i - _y1)) / _scalex + this.xOrigin;
-			var yy = (cc * (i - _y1) - ss * (_xl + (i - _yl) * dd - _x1)) / _scaley + this.yOrigin;
+			var xx = (cc * (_xl + (i - _yl) * dd - _x1) + ss * (i - _y1)) / _scalex + colOrigin.x;
+			var yy = (cc * (i - _y1) - ss * (_xl + (i - _yl) * dd - _x1)) / _scaley + colOrigin.y;
 
 			if(this.ColMaskSet(xx,  yy,this.colmask[_img1], _scalex, _scaley, true))
 				return true;
