@@ -402,17 +402,19 @@ function method_get_index( _method )
 
         if(_method.origfunc !== undefined)
         {
-            // if the name is not a script then lets try the global scripts
-            if (_method.origfunc.__yy_scriptIndex !== undefined) {
-                return _method.origfunc.__yy_scriptIndex;
-            } // end if
-
             // look through all the scripts and find the original function in the 
+            // (first - GameMaker-Bugs#16593: global_scripts_init gives every global function, scripts too, an
+            //  __yy_scriptIndex, so checking that first printed a script as 100001 until something ran it, then as 56)
             var scriptIndex = JSON_game.Scripts.indexOf(_method.origfunc);
             if(scriptIndex != -1)
             {
                 return scriptIndex + 100000;
             }
+
+            // if the name is not a script then lets try the global scripts
+            if (_method.origfunc.__yy_scriptIndex !== undefined) {
+                return _method.origfunc.__yy_scriptIndex;
+            } // end if
         }
         else
         {
