@@ -1382,8 +1382,11 @@ function __yy_static_type_name( _static )
 {
     if ((_static == null) || (_static === Object.prototype) || (_static === GMLObject.prototype)) return undefined;
     if (Object.prototype.hasOwnProperty.call(_static, "__type")) return _static.__type;
-    if (Object.prototype.hasOwnProperty.call(_static, "constructor") && (typeof _static.constructor === "function")) {
-        var scriptIndex = JSON_game.Scripts.indexOf(_static.constructor);
+    // only a GML constructor's static: the runtime's own objects (sequences, anim curves, ...) have a __type but a JS
+    // constructor, which no script is, and searching for it on each of their instanceof calls would find nothing
+    var ctor = _static.constructor;
+    if (Object.prototype.hasOwnProperty.call(_static, "constructor") && (typeof ctor === "function") && ctor.__yyg__is_constructor) {
+        var scriptIndex = JSON_game.Scripts.indexOf(ctor);
         if (scriptIndex >= 0) {
             // keep it on the static (hidden, as __type is), so instanceof - often called every frame - searches the
             // scripts only once; the constructor only sets prototype.__type when there is none, so this is what it would set
