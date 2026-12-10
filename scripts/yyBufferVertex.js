@@ -708,7 +708,17 @@ function WebGL_vertex_submit_RELEASE(_buffer, _primType, _texture)
                 ErrorOnce("Trying to use a vertex buffer with too few inputs for the seleted shader.");
             }
         }
-   
+
+        // A texture page id, as font_get_info().texture gives (GameMaker-Bugs#16594)
+        if ((typeof _texture == "number") && (_texture != -1)) {
+            var pageTexture = WebGL_TexturePageToTexture(yyGetInt32(_texture));
+            if (pageTexture == null) {
+                yyError("vertex_submit: trying to use a texture that does not exist");
+                return;
+            }
+            _texture = pageTexture;
+        }
+
         vertexBuffer.Submit(WebGL_translate_primitive_builder_type(yyGetInt32(_primType)), _texture);
     }
 }
@@ -736,7 +746,17 @@ function WebGL_vertex_submit_ext_RELEASE(_buffer, _primType, _texture, _offset, 
                 ErrorOnce("Trying to use a vertex buffer with too few inputs for the seleted shader.");
             }
         }
-   
+
+        // A texture page id, as font_get_info().texture gives (GameMaker-Bugs#16594)
+        if ((typeof _texture == "number") && (_texture != -1)) {
+            var pageTexture = WebGL_TexturePageToTexture(yyGetInt32(_texture));
+            if (pageTexture == null) {
+                yyError("vertex_submit_ext: trying to use a texture that does not exist");
+                return;
+            }
+            _texture = pageTexture;
+        }
+
         vertexBuffer.Submit(WebGL_translate_primitive_builder_type(yyGetInt32(_primType)), _texture, yyGetInt32(_offset), yyGetInt32(_number));
     }
 }
