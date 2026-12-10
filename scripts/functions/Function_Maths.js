@@ -1384,7 +1384,13 @@ function __yy_static_type_name( _static )
     if (Object.prototype.hasOwnProperty.call(_static, "__type")) return _static.__type;
     if (Object.prototype.hasOwnProperty.call(_static, "constructor") && (typeof _static.constructor === "function")) {
         var scriptIndex = JSON_game.Scripts.indexOf(_static.constructor);
-        if (scriptIndex >= 0) return JSON_game.ScriptNames[scriptIndex];
+        if (scriptIndex >= 0) {
+            // keep it on the static (hidden, as __type is), so instanceof - often called every frame - searches the
+            // scripts only once; the constructor only sets prototype.__type when there is none, so this is what it would set
+            var name = JSON_game.ScriptNames[scriptIndex];
+            Object.defineProperty(_static, "__type", { value: name, writable: true, configurable: true, enumerable: false });
+            return name;
+        } // end if
     } // end if
     return undefined;
 } // end __yy_static_type_name
