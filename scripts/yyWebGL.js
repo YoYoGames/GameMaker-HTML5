@@ -4866,6 +4866,38 @@ function WebGL_texture_get_texel_height_RELEASE(_tex) {
 
 // #############################################################################################
 /// Function:<summary>
+///             Whether a texture page's image has loaded, so a WebGL texture can be made from it.
+///             A page is an Image loaded from the game's files, or a canvas or other image made at runtime.
+///          </summary>
+// #############################################################################################
+function WebGL_IsTexturePageLoaded(_image) {
+    if (_image instanceof HTMLImageElement) {
+        return _image.complete && (_image.naturalWidth > 0);
+    }
+    return (_image != undefined) && (_image != null);
+}
+
+// #############################################################################################
+/// Function:<summary>
+///             A texture page id (a number, as font_get_info().texture returns) as the texture
+///             object { WebGLTexture, TPE } that sprite_get_texture and the like return, or null if
+///             there's no such page or it hasn't loaded. The page's WebGL texture is made if it
+///             hasn't been drawn yet.
+///          </summary>
+// #############################################################################################
+function WebGL_TexturePageToTexture(_id) {
+    var image = g_Textures[_id];
+    if (!WebGL_IsTexturePageLoaded(image)) {
+        return null;
+    }
+
+    var pTPE = { texture: image };
+    WebGL_BindTexture(pTPE);
+    return { WebGLTexture: image, TPE: pTPE };
+}
+
+// #############################################################################################
+/// Function:<summary>
 ///          </summary>
 // #############################################################################################
 function WebGL_texture_set_stage_RELEASE(_stage, _texture) {
