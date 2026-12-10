@@ -1354,6 +1354,9 @@ function static_get( s )
             ret = __yy_mark_static(s.prototype);
             break;
         case "object":
+            // the base static is the root: nothing above it (the runner's root static has no prototype), so a walk up the
+            // statics ends at undefined - its JS prototype is Object.prototype, which would give the base static again
+            if (s === g_pBaseStructStatic) break;
             ret = Object.getPrototypeOf(s);
             if ((ret === null) || (ret === Object.prototype) || (ret === GMLObject.prototype)) {
                 ret = __yy_base_struct_static();
@@ -1372,6 +1375,19 @@ function static_set( d, s )
         Object.setPrototypeOf(d, s);
     } // end if
 } // end static_set
+
+// the name of the constructor whose static _static is: its own __type (a constructor sets it on its first run, unless one
+// is inherited - so a child's static usually has none of its own), else the script that is its own constructor
+function __yy_static_type_name( _static )
+{
+    if ((_static == null) || (_static === Object.prototype) || (_static === GMLObject.prototype)) return undefined;
+    if (Object.prototype.hasOwnProperty.call(_static, "__type")) return _static.__type;
+    if (Object.prototype.hasOwnProperty.call(_static, "constructor") && (typeof _static.constructor === "function")) {
+        var scriptIndex = JSON_game.Scripts.indexOf(_static.constructor);
+        if (scriptIndex >= 0) return JSON_game.ScriptNames[scriptIndex];
+    } // end if
+    return undefined;
+} // end __yy_static_type_name
 
 function YYIsInstanceof(_x,_v)
 {
@@ -1421,9 +1437,8 @@ function YYInstanceof(_x) {
             if (_x.__type !== undefined ) {
                 // GameMaker-Bugs#16593 the constructor's name is its static's (as the runner reads m_prototype->m_class), so
                 // static_set changes it; each struct's own __type is only what made it (a constructor, json_parse, ...)
-                var proto = Object.getPrototypeOf(_x);
-                ret = ((proto != null) && (proto !== Object.prototype) && (proto !== GMLObject.prototype) && (proto.__type !== undefined))
-                    ? proto.__type : _x.__type;
+                ret = __yy_static_type_name(Object.getPrototypeOf(_x));
+                if (ret === undefined) ret = _x.__type;
                 if (ret.startsWith("gml_Script_")) {
                     ret = ret.substring( 11 );
                 } // end if
