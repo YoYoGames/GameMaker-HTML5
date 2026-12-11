@@ -842,9 +842,10 @@ yySprite.prototype.GetScaledBoundingBox = function(_xscale, _yscale)
 			scaledBB.bottom = yymin(scaledBB.bottom, scaledSpriteHeight);
 		}
 
-		// Offset by scaled origin (mapped through the slices in the same way as drawing)
-		var scaledXOrigin = this.nineslicedata.GetScaledOriginX(this.xOrigin, this.width, this.width * abs_xscale);
-		var scaledYOrigin = this.nineslicedata.GetScaledOriginY(this.yOrigin, this.height, this.height * abs_yscale);
+		// Offset by scaled origin (mapped through the slices in the same way as drawing). With the legacy option the origin
+		// keeps its original expression, so the result is bit-for-bit what it was
+		var scaledXOrigin = g_Legacy_NineSlice_Origin ? (this.xOrigin * abs_xscale) : this.nineslicedata.GetScaledOriginX(this.xOrigin, this.width, this.width * abs_xscale);
+		var scaledYOrigin = g_Legacy_NineSlice_Origin ? (this.yOrigin * abs_yscale) : this.nineslicedata.GetScaledOriginY(this.yOrigin, this.height, this.height * abs_yscale);
 
 		scaledBB.left -= scaledXOrigin;
 		scaledBB.right -= scaledXOrigin;

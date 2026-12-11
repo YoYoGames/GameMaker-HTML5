@@ -708,7 +708,7 @@ function GameMaker_Init()
 
 	g_Collision_Compatibility_Mode = g_pGMFile.Options.CollisionCompatibility;
     g_Legacy_Primitive_Drawing = g_pGMFile.Options.LegacyPrimitiveDrawing;
-    g_Legacy_NineSlice_Origin = (g_pGMFile.Options.LegacyNineSliceOrigin !== false);
+    g_Legacy_NineSlice_Origin = (g_pGMFile.Options.LegacyNineSliceOrigin != false);
 
     if (g_Legacy_Primitive_Drawing == false)
     {
