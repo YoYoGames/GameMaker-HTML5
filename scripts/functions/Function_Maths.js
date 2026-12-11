@@ -1315,6 +1315,30 @@ function is_infinity(_x) {
     }
 }
 
+// GameMaker-Bugs#16593 marks a constructor's static (its JS prototype) as a GML struct, without the mark becoming one of its
+// variables: not enumerable, so it isn't listed or printed
+function __yy_mark_static( _static )
+{
+    if (_static && !Object.prototype.hasOwnProperty.call(_static, "__yyIsGMLObject")) {
+        Object.defineProperty(_static, "__yyIsGMLObject", { value: true, writable: true, configurable: true, enumerable: false });
+    } // end if
+    return _static;
+} // end __yy_mark_static
+
+// the static of a struct no constructor made (a struct literal with no fields, json_parse, ...), shared as the runner's is:
+// a struct with no variables. Their JS prototype is Object.prototype (or GMLObject.prototype), which must never be
+// returned - marking it made every JS object (arrays too) pass is_struct
+var g_pBaseStructStatic = null;
+function __yy_base_struct_static()
+{
+    if (g_pBaseStructStatic == null) {
+        g_pBaseStructStatic = {};
+        Object.defineProperty(g_pBaseStructStatic, "__type", { value: "___struct___", writable: true, configurable: true, enumerable: false });
+        __yy_mark_static(g_pBaseStructStatic);
+    } // end if
+    return g_pBaseStructStatic;
+} // end __yy_base_struct_static
+
 function static_get( s )
 {
     var ret = undefined;
@@ -1323,17 +1347,23 @@ function static_get( s )
             var funcId = yyGetInt32(s);
             if (funcId >= 100000) {
                 func = JSON_game.Scripts[ funcId - 100000];
-                ret = func.prototype;
-                ret.__yyIsGMLObject = true;
+                ret = __yy_mark_static(func.prototype);
             } // end if
             break;
         case "function":
-            ret = s.prototype;
-            ret.__yyIsGMLObject = true;
+            ret = __yy_mark_static(s.prototype);
             break;
         case "object":
+            // the base static is the root: nothing above it (the runner's root static has no prototype), so a walk up the
+            // statics ends at undefined - its JS prototype is Object.prototype, which would give the base static again
+            if (s === g_pBaseStructStatic) break;
             ret = Object.getPrototypeOf(s);
-            if (s.__yyIsGMLObject) ret.__yyIsGMLObject = true;
+            if ((ret === null) || (ret === Object.prototype) || (ret === GMLObject.prototype)) {
+                ret = __yy_base_struct_static();
+            } // end if
+            else if (s.__yyIsGMLObject) {
+                __yy_mark_static(ret);
+            } // end else
             break;
     } // end switch
     return ret;
@@ -1345,6 +1375,28 @@ function static_set( d, s )
         Object.setPrototypeOf(d, s);
     } // end if
 } // end static_set
+
+// the name of the constructor whose static _static is: its own __type (a constructor sets it on its first run, unless one
+// is inherited - so a child's static usually has none of its own), else the script that is its own constructor
+function __yy_static_type_name( _static )
+{
+    if ((_static == null) || (_static === Object.prototype) || (_static === GMLObject.prototype)) return undefined;
+    if (Object.prototype.hasOwnProperty.call(_static, "__type")) return _static.__type;
+    // only a GML constructor's static: the runtime's own objects (sequences, anim curves, ...) have a __type but a JS
+    // constructor, which no script is, and searching for it on each of their instanceof calls would find nothing
+    var ctor = _static.constructor;
+    if (Object.prototype.hasOwnProperty.call(_static, "constructor") && (typeof ctor === "function") && ctor.__yyg__is_constructor) {
+        var scriptIndex = JSON_game.Scripts.indexOf(ctor);
+        if (scriptIndex >= 0) {
+            // keep it on the static (hidden, as __type is), so instanceof - often called every frame - searches the
+            // scripts only once; the constructor only sets prototype.__type when there is none, so this is what it would set
+            var name = JSON_game.ScriptNames[scriptIndex];
+            Object.defineProperty(_static, "__type", { value: name, writable: true, configurable: true, enumerable: false });
+            return name;
+        } // end if
+    } // end if
+    return undefined;
+} // end __yy_static_type_name
 
 function YYIsInstanceof(_x,_v)
 {
@@ -1392,7 +1444,10 @@ function YYInstanceof(_x) {
                 ret = "weakref";
             } else
             if (_x.__type !== undefined ) {
-                ret = _x.__type;
+                // GameMaker-Bugs#16593 the constructor's name is its static's (as the runner reads m_prototype->m_class), so
+                // static_set changes it; each struct's own __type is only what made it (a constructor, json_parse, ...)
+                ret = __yy_static_type_name(Object.getPrototypeOf(_x));
+                if (ret === undefined) ret = _x.__type;
                 if (ret.startsWith("gml_Script_")) {
                     ret = ret.substring( 11 );
                 } // end if

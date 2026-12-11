@@ -133,6 +133,20 @@ function _getWebGLTex(_tex_id)
     return null;
 }
 
+// The page's WebGL texture, made now if the page hasn't been drawn yet: HTML5 otherwise makes
+// it the first time the page is drawn, so prefetching a page before that did nothing (GameMaker-Bugs#16594)
+function _getOrCreateWebGLTex(_tex_id)
+{
+    var gltex = _getWebGLTex(_tex_id);
+    if ((gltex == null) && WebGL_IsTexturePageLoaded(g_Textures[_tex_id]))
+    {
+        WebGL_BindTexture({ texture: g_Textures[_tex_id] });
+        gltex = _getWebGLTex(_tex_id);
+    }
+
+    return gltex;
+}
+
 function texture_is_ready(_tex_id_or_groupname)
 {
     if (g_webGL == null)
@@ -191,7 +205,7 @@ function texture_prefetch(_tex_id_or_groupname)
 
         for(var i = 0; i < pTGInfo.textures.length; i++)
         {
-            var gltex = _getWebGLTex(pTGInfo.textures[i]);
+            var gltex = _getOrCreateWebGLTex(pTGInfo.textures[i]);
             if (gltex != null)
             {
                 WebGL_RecreateTexture(gltex);
@@ -200,7 +214,7 @@ function texture_prefetch(_tex_id_or_groupname)
     }
     else
     {
-        var gltex = _getWebGLTex(yyGetInt32(_tex_id_or_groupname));
+        var gltex = _getOrCreateWebGLTex(yyGetInt32(_tex_id_or_groupname));
         if (gltex != null)
         {
             WebGL_RecreateTexture(gltex);
