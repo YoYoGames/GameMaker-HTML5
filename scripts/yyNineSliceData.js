@@ -189,6 +189,51 @@ yyNineSliceData.prototype.GetBottom = function () { return this.bottom; };
 yyNineSliceData.prototype.GetEnabled = function () { return this.enabled; };
 yyNineSliceData.prototype.GetTilemode = function (_slice) { return this.tilemode[_slice]; };
 
+// Where an origin ends up (measured from the top left of the drawn sprite) when the sprite is drawn at _scaledSize along one axis:
+// the leading border stays fixed, the middle stretches and the trailing border stays fixed. Clips when the borders don't fit, in the
+// same way as the drawing code. Port of CNineSliceData::MapOriginAxis in the C++ runner.
+yyNineSliceData.MapOriginAxis = function (_origin, _size, _leading, _trailing, _scaledSize)
+{
+    var mid = _size - _leading - _trailing;
+
+    var scale = (mid > 0.0) ? ((_scaledSize - _leading - _trailing) / mid) : 0.0;
+    var leadingDrawn = _leading;
+
+    // Clip in the same way as the draw code
+    if (_scaledSize < _leading)
+    {
+        leadingDrawn = _scaledSize;
+        scale = 0.0;
+    }
+    else if (_scaledSize < (_leading + _trailing))
+    {
+        scale = 0.0;
+    }
+
+    if (_origin < _leading)
+        return _origin;
+    else if (_origin < (_leading + mid))
+        return leadingDrawn + ((_origin - _leading) * scale);
+    else
+        return leadingDrawn + (mid * scale) + (_origin - (_leading + mid));
+};
+
+// The origin's offset from the top left of the sprite drawn at the given (absolute) size, in drawn pixels, per axis. With
+// the legacy nine-slice origin option off it is mapped through the slices; otherwise it scales linearly with the sprite, as it always has.
+yyNineSliceData.prototype.GetScaledOriginX = function (_xorigin, _spriteWidth, _scaledWidth)
+{
+    if (!g_Legacy_NineSlice_Origin)
+        return yyNineSliceData.MapOriginAxis(_xorigin, _spriteWidth, this.left, this.right, _scaledWidth);
+    return _xorigin * (_scaledWidth / _spriteWidth);
+};
+
+yyNineSliceData.prototype.GetScaledOriginY = function (_yorigin, _spriteHeight, _scaledHeight)
+{
+    if (!g_Legacy_NineSlice_Origin)
+        return yyNineSliceData.MapOriginAxis(_yorigin, _spriteHeight, this.top, this.bottom, _scaledHeight);
+    return _yorigin * (_scaledHeight / _spriteHeight);
+};
+
 yyNineSliceData.prototype.GenerateCacheData = function (_width, _height, _ind, _sprite)
 {
     if (!g_webGL)
@@ -326,8 +371,8 @@ yyNineSliceData.prototype.GenerateCacheData = function (_width, _height, _ind, _
     else
         this.cache.transyorigin = (this.yorigin - Y[2]) + ((Y[2] - Y[1]) * heightscale);*/
 
-    this.cache.transxorigin = xorigin * (_width / pSpr.width);
-    this.cache.transyorigin = yorigin * (_height / pSpr.height);
+    this.cache.transxorigin = this.GetScaledOriginX(xorigin, pSpr.width, _width);
+    this.cache.transyorigin = this.GetScaledOriginY(yorigin, pSpr.height, _height);
 
     this.cache.transxorigin *= flipw;
     this.cache.transyorigin *= fliph;    
@@ -1038,8 +1083,8 @@ yyNineSliceData.prototype.DrawComplex = function (_x, _y, _width, _height, _rot,
     else
         transyorigin = (this.yorigin - Y[2]) + ((Y[2] - Y[1]) * heightscale);*/
 
-    transxorigin = xorigin * (_width / _sprite.width);
-    transyorigin = yorigin * (_height / _sprite.height);
+    transxorigin = this.GetScaledOriginX(xorigin, _sprite.width, _width);
+    transyorigin = this.GetScaledOriginY(yorigin, _sprite.height, _height);
 
     transxorigin *= flipw;
     transyorigin *= fliph;
@@ -1801,8 +1846,8 @@ yyNineSliceData.prototype.Draw = function (_x, _y, _width, _height, _rot, _colou
         else
             transyorigin = (this.yorigin - Y[2]) + ((Y[2] - Y[1]) * heightscale);*/
 
-        transxorigin = xorigin * (_width / pSpr.width);
-        transyorigin = yorigin * (_height / pSpr.height);
+        transxorigin = this.GetScaledOriginX(xorigin, pSpr.width, _width);
+        transyorigin = this.GetScaledOriginY(yorigin, pSpr.height, _height);
 
         transxorigin *= flipw;
         transyorigin *= fliph;

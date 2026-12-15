@@ -984,6 +984,7 @@ Audio_WebAudio=1,
 	g_RenderTargetActive = 0,	
     g_Collision_Compatibility_Mode =false,
 	g_Legacy_Primitive_Drawing = false,
+	g_Legacy_NineSlice_Origin = true,		// true keeps the origin scaling linearly with a nine-slice sprite; set from Options.LegacyNineSliceOrigin
 
     g_CurrentHWCursor = 0,
     g_CurrentCursor = 0,
